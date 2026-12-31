@@ -1,0 +1,52 @@
+name: racelab
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-racelab}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_demo_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-racelab}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  web:
+    build: .
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-racelab}:${POSTGRES_PASSWORD:-local_demo_change_me}@db:5432/${POSTGRES_DB:-racelab}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-NovaDemo2026!}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-RaceLab2026!}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+  tests:
+    profiles: ["test"]
+    build: .
+    command: ["python", "-m", "pytest", "--junitxml=/app/test-results/junit.xml"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-racelab}:${POSTGRES_PASSWORD:-local_demo_change_me}@db:5432/${POSTGRES_DB:-racelab}
+      TEST_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-racelab}:${POSTGRES_PASSWORD:-local_demo_change_me}@db:5432/${POSTGRES_DB:-racelab}
+    volumes:
+      - ./test-results:/app/test-results
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  postgres_data:
+

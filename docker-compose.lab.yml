@@ -1,0 +1,39 @@
+name: nova_lab
+services:
+  labdb:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: racelab_lab
+      POSTGRES_PASSWORD: local_lab_only_change_me
+      POSTGRES_DB: racelab_lab
+    volumes:
+      - lab_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  labweb:
+    build: .
+    ports:
+      - "127.0.0.1:8001:8000"
+    environment:
+      DATABASE_URL: postgresql+psycopg://racelab_lab:local_lab_only_change_me@labdb:5432/racelab_lab
+      LAB_MODE: "true"
+      LAB_CHECKOUT_DELAY: "30"
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-NovaDemo2026!}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-RaceLab2026!}
+      ALLOWED_ORIGINS: http://localhost:8001,http://127.0.0.1:8001
+      COOKIE_SECURE: "false"
+    depends_on:
+      labdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  lab_postgres_data:
